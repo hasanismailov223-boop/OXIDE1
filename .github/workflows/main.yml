@@ -1,0 +1,47 @@
+
+name: Build OXIDE APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
+
+      - name: Find and extract ZIP
+        run: |
+          ZIP=$(find . -maxdepth 2 -name "OXIDE_READY_FOR_GITHUB.zip" | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "ZIP archive not found"
+            exit 1
+          fi
+          mkdir extracted
+          unzip -q "$ZIP" -d extracted
+          find extracted -name settings.gradle -o -name settings.gradle.kts
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build APK
+        run: |
+          ROOT=$(find extracted -name settings.gradle -printf '%h\n' | head -n 1)
+          cd "$ROOT"
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OXIDE-APK
+          path: extracted/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
