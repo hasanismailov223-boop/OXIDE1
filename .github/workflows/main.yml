@@ -1,0 +1,73 @@
+
+name: Build OXIDE APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract project
+        run: |
+          ZIP=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "ZIP not found"
+            exit 1
+          fi
+          mkdir extracted
+          unzip -q "$ZIP" -d extracted
+          find extracted -name settings.gradle -o -name settings.gradle.kts
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        run: |
+          ROOT=$(find extracted -name settings.gradle -printf '%h\n' | head -n 1)
+          if [ -z "$ROOT" ]; then
+            ROOT=$(find extracted -name settings.gradle.kts -printf '%h\n' | head -n 1)
+          fi
+          if [ -z "$ROOT" ]; then
+            echo "Android project not found"
+            exit 1
+          fi
+          cd "$ROOT"
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+
+      - name: Find APK
+        run: |
+          find extracted -type f -name "*.apk" -ls
+          APK=$(find extracted -type f -path "*/build/outputs/apk/debug/*.apk" | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "APK was not created"
+            exit 1
+          fi
+          mkdir -p output
+          cp "$APK" output/OXIDE.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OXIDE-APK
+          path: output/OXIDE.apk
+          if-no-files-found: error
